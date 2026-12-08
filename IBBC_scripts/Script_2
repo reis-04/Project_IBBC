@@ -1,0 +1,66 @@
+#!/bin/bash
+# Script_2 - Quality control and trimming of paired-end reads
+# Steps: FastQC + MultiQC (before) -> fastp -> FastQC + MultiQC (after)
+set -e
+
+# Settings (only editable part)
+PROJ=~/Project_ibbc_Tiago_Reis
+RAW_SRC=~/raw_data
+SCRIPTS_SRC=~/IBBC_scripts
+R1_SUFFIX="_R1.fastq.gz"              # Change if the file names are different
+R2_SUFFIX="_R2.fastq.gz"
+THREADS=4
+FASTP_OPTS="-q 20 -l 100 -g -p"       # fastp parameters (change here to rerun)
+
+
+LOG="$PROJ/logs/pipeline.log"
+
+# If any command fails, the script stops and the line is saved in the log
+trap 'echo "ERROR: pipeline stopped at line $LINENO ($(date))" >> "$LOG"' ERR
+
+# Start a fresh log file and record the settings used in this run
+echo "Pipeline started: $(date)" > "$LOG"
+echo "Settings: R1=$R1_SUFFIX R2=$R2_SUFFIX threads=$THREADS fastp=$FASTP_OPTS" >> "$LOG"
+
+# Remove old data and results so different runs never mix
+echo "Removing old data and results..." >> "$LOG"
+rm -f "$PROJ"/raw_data/*.fastq.gz || true
+rm -rf "$PROJ"/fastp_output/* "$PROJ"/qc_before/* "$PROJ"/qc_after/* || true
+
+# Copy raw data, scripts and readme into the project folders
+cp "$RAW_SRC"/*.fastq.gz "$PROJ"/raw_data/ >> "$LOG" 2>&1
+cp "$SCRIPTS_SRC"/Script_* "$PROJ"/scripts/ >> "$LOG" 2>&1
+cp ~/readme_Proj.txt "$PROJ"/ >> "$LOG" 2>&1
+echo "Files copied to project directory" >> "$LOG"
+
+# Activate the conda environment that has fastqc, multiqc and fastp
+eval "$(conda shell.bash hook)"
+conda activate tools_qc
+
+# FastQC and MultiQC on the raw reads
+echo "Running FastQC and MultiQC before trimming..." >> "$LOG"
+fastqc -t "$THREADS" "$PROJ"/raw_data/*.fastq.gz --outdir "$PROJ"/qc_before >> "$LOG" 2>&1
+multiqc "$PROJ"/qc_before -o "$PROJ"/qc_before >> "$LOG" 2>&1
+
+# Run fastp on each R1/R2 pair
+echo "Running fastp trimming (options: $FASTP_OPTS)..." >> "$LOG"
+for r1 in "$PROJ"/raw_data/*"$R1_SUFFIX"; do
+    sample=$(basename "$r1" "$R1_SUFFIX")      # Sample name without suffix
+    r2="$PROJ/raw_data/${sample}${R2_SUFFIX}"  # Matching R2 file
+
+    echo "fastp: $sample" >> "$LOG"
+    fastp \
+        -i "$r1" -I "$r2" \
+        -o "$PROJ/fastp_output/${sample}_fp${R1_SUFFIX}" \
+        -O "$PROJ/fastp_output/${sample}_fp${R2_SUFFIX}" \
+        $FASTP_OPTS -w "$THREADS" \
+        -h "$PROJ/qc_after/${sample}_fastp.html" \
+        -j /dev/null >> "$LOG" 2>&1
+done
+
+# FastQC and MultiQC on the trimmed reads
+echo "Running FastQC and MultiQC after trimming..." >> "$LOG"
+fastqc -t "$THREADS" "$PROJ"/fastp_output/*.fastq.gz --outdir "$PROJ"/qc_after >> "$LOG" 2>&1
+multiqc "$PROJ"/qc_after -o "$PROJ"/qc_after >> "$LOG" 2>&1
+
+echo "Pipeline finished: $(date)" >> "$LOG"

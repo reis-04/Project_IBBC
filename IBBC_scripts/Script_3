@@ -1,0 +1,38 @@
+#!/bin/bash
+# Script_3 - Count reads before and after fastp and build a summary table
+set -e
+
+# Setting (only editable part)
+PROJ=~/Project_ibbc_Tiago_Reis
+R1_SUFFIX="_R1.fastq.gz"              # Must be the same as in Script_2
+# ----------------------------------------------------
+
+LOG="$PROJ/logs/pipeline.log"
+OUT="$PROJ/qc_after/read_counts.tsv"
+
+# If any command fails, the script stops and the line is saved in the log
+trap 'echo "ERROR: Script_3 stopped at line $LINENO ($(date))" >> "$LOG"' ERR
+
+echo "Script_3 (read counts) started: $(date)" >> "$LOG"
+
+# Table header
+echo -e "Sample\tReads_before\tReads_after\tPercent_kept" > "$OUT"
+
+# One line per sample
+for raw in "$PROJ"/raw_data/*"$R1_SUFFIX"; do
+    sample=$(basename "$raw" "$R1_SUFFIX")                  # Sample name without suffix
+    trimmed="$PROJ/fastp_output/${sample}_fp${R1_SUFFIX}"   # Trimmed file made by Script_2
+
+    # A fastq read has 4 lines, so reads = lines / 4
+    before=$(( $(zcat "$raw" | wc -l) / 4 ))
+    after=$(( $(zcat "$trimmed" | wc -l) / 4 ))
+    percent=$(awk -v a="$after" -v b="$before" 'BEGIN{printf "%.2f", a/b*100}')
+
+    echo -e "${sample}\t${before}\t${after}\t${percent}" >> "$OUT"
+    echo "Counted $sample: before=$before after=$after kept=${percent}%" >> "$LOG"
+done
+
+# Show the table on screen and save a note in the log
+column -t "$OUT"
+echo "Read counts saved in $OUT" >> "$LOG"
+echo "Script_3 finished: $(date)" >> "$LOG"

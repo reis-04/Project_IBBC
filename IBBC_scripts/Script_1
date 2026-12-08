@@ -1,0 +1,17 @@
+#!/bin/bash
+
+# Create main project directory and is subdirectories
+
+mkdir -p ~/Project_ibbc_Tiago_Reis
+mkdir -p ~/Project_ibbc_Tiago_Reis/scripts
+mkdir -p ~/Project_ibbc_Tiago_Reis/raw_data
+mkdir -p ~/Project_ibbc_Tiago_Reis/fastp_output
+mkdir -p ~/Project_ibbc_Tiago_Reis/qc_before
+mkdir -p ~/Project_ibbc_Tiago_Reis/qc_after
+mkdir -p ~/Project_ibbc_Tiago_Reis/logs
+
+# Prints a confirmation message once all the directories are created 
+echo "Directories created"
+
+
+
